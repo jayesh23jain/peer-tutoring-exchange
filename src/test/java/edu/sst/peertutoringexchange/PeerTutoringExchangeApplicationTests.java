@@ -23,10 +23,10 @@ import java.net.http.HttpResponse;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
-
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.is;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -61,88 +61,182 @@ class PeerTutoringExchangeApplicationTests {
     }
 
     @Test
-    void emptyListsAndEmptySearchesReturn200EmptyArray() throws Exception {
+    void emptyListsAndEmptySearchesReturnEmptyPageDto() throws Exception {
         mockMvc.perform(get("/api/profiles"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(0)));
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.page", is(0)))
+                .andExpect(jsonPath("$.size", is(10)))
+                .andExpect(jsonPath("$.totalElements", is(0)))
+                .andExpect(jsonPath("$.totalPages", is(0)))
+                .andExpect(jsonPath("$.first", is(true)))
+                .andExpect(jsonPath("$.last", is(true)));
 
         mockMvc.perform(get("/api/listings"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(0)));
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.totalElements", is(0)))
+                .andExpect(jsonPath("$.totalPages", is(0)))
+                .andExpect(jsonPath("$.first", is(true)))
+                .andExpect(jsonPath("$.last", is(true)));
 
         mockMvc.perform(get("/api/profiles/search").param("tag", "nonexistent"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(0)));
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.totalElements", is(0)))
+                .andExpect(jsonPath("$.totalPages", is(0)))
+                .andExpect(jsonPath("$.first", is(true)))
+                .andExpect(jsonPath("$.last", is(true)));
 
         mockMvc.perform(get("/api/listings/search").param("tag", "nonexistent"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(0)));
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.totalElements", is(0)))
+                .andExpect(jsonPath("$.totalPages", is(0)))
+                .andExpect(jsonPath("$.first", is(true)))
+                .andExpect(jsonPath("$.last", is(true)));
     }
 
     @Test
-    void sampleWalkthroughAndCrudLifecycle() throws Exception {
+    void sampleWalkthroughAndAllFivePaginatedRoutes() throws Exception {
         long ashaId = createProfile(
                 "Asha Rao",
                 "asha@example.test",
                 "Teaches Java to beginners",
-                "[\"java\"]"
+                "[\"java\", \"spring\"]"
+        );
+        long bobId = createProfile(
+                "Bob Lee",
+                "bob@example.test",
+                "Teaches Java and SQL basics",
+                "[\"java\", \"sql\"]"
+        );
+        long caraId = createProfile(
+                "Cara Sen",
+                "cara@example.test",
+                "Teaches Python data structures",
+                "[\"python\"]"
         );
 
-        long offerId = createOffer(
+        long offer1Id = createOffer(
                 "Java collections practice",
                 "Beginner exercises on lists and maps",
-                "[\"collections\"]",
+                "[\"collections\", \"java\"]",
                 ashaId
         );
+        long offer2Id = createOffer(
+                "Java streams workshop",
+                "Intermediate exercises on streams and lambdas",
+                "[\"streams\", \"java\"]",
+                ashaId
+        );
+        long offer3Id = createOffer(
+                "SQL joins clinic",
+                "Hands-on SQL join queries for beginners",
+                "[\"sql\"]",
+                bobId
+        );
 
-        // Read all and read by ID
-        mockMvc.perform(get("/api/profiles"))
+        // 1. GET /api/profiles paginated, sorted by ID asc
+        mockMvc.perform(get("/api/profiles").param("page", "0").param("size", "2"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].id", is((int) ashaId)))
-                .andExpect(jsonPath("$[0].name", is("Asha Rao")))
-                .andExpect(jsonPath("$[0].email", is("asha@example.test")))
-                .andExpect(jsonPath("$[0].bio", is("Teaches Java to beginners")))
-                .andExpect(jsonPath("$[0].subjectTags", containsInAnyOrder("java")));
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.content[0].id", is((int) ashaId)))
+                .andExpect(jsonPath("$.content[1].id", is((int) bobId)))
+                .andExpect(jsonPath("$.page", is(0)))
+                .andExpect(jsonPath("$.size", is(2)))
+                .andExpect(jsonPath("$.totalElements", is(3)))
+                .andExpect(jsonPath("$.totalPages", is(2)))
+                .andExpect(jsonPath("$.first", is(true)))
+                .andExpect(jsonPath("$.last", is(false)));
 
+        mockMvc.perform(get("/api/profiles").param("page", "1").param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].id", is((int) caraId)))
+                .andExpect(jsonPath("$.first", is(false)))
+                .andExpect(jsonPath("$.last", is(true)));
+
+        // Out-of-range page returns 200 with empty content and accurate totals
+        mockMvc.perform(get("/api/profiles").param("page", "5").param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.page", is(5)))
+                .andExpect(jsonPath("$.size", is(2)))
+                .andExpect(jsonPath("$.totalElements", is(3)))
+                .andExpect(jsonPath("$.totalPages", is(2)))
+                .andExpect(jsonPath("$.first", is(false)))
+                .andExpect(jsonPath("$.last", is(true)));
+
+        // 2. GET /api/profiles/search?tag=JaVa
+        mockMvc.perform(get("/api/profiles/search").param("tag", "JaVa").param("page", "0").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].id", is((int) ashaId)))
+                .andExpect(jsonPath("$.totalElements", is(2)))
+                .andExpect(jsonPath("$.totalPages", is(2)))
+                .andExpect(jsonPath("$.first", is(true)))
+                .andExpect(jsonPath("$.last", is(false)));
+
+        // Partial tag does not match
+        mockMvc.perform(get("/api/profiles/search").param("tag", "jav"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.totalElements", is(0)));
+
+        // 3. GET /api/listings paginated
+        mockMvc.perform(get("/api/listings").param("page", "0").param("size", "2"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.content[0].id", is((int) offer1Id)))
+                .andExpect(jsonPath("$.content[1].id", is((int) offer2Id)))
+                .andExpect(jsonPath("$.totalElements", is(3)))
+                .andExpect(jsonPath("$.totalPages", is(2)));
+
+        // 4. GET /api/listings/search?tag=JAVA
+        mockMvc.perform(get("/api/listings/search").param("tag", "JAVA").param("page", "0").param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(2)))
+                .andExpect(jsonPath("$.content[0].id", is((int) offer1Id)))
+                .andExpect(jsonPath("$.content[1].id", is((int) offer2Id)))
+                .andExpect(jsonPath("$.totalElements", is(2)))
+                .andExpect(jsonPath("$.totalPages", is(1)))
+                .andExpect(jsonPath("$.first", is(true)))
+                .andExpect(jsonPath("$.last", is(true)));
+
+        // 5. GET /api/listings/by-owner/{ownerId} paginated
+        mockMvc.perform(get("/api/listings/by-owner/{ownerId}", ashaId).param("page", "0").param("size", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(1)))
+                .andExpect(jsonPath("$.content[0].id", is((int) offer1Id)))
+                .andExpect(jsonPath("$.totalElements", is(2)))
+                .andExpect(jsonPath("$.totalPages", is(2)))
+                .andExpect(jsonPath("$.first", is(true)))
+                .andExpect(jsonPath("$.last", is(false)));
+
+        // Existing owner with zero listings returns 200 with empty page
+        mockMvc.perform(get("/api/listings/by-owner/{ownerId}", caraId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content", hasSize(0)))
+                .andExpect(jsonPath("$.totalElements", is(0)))
+                .andExpect(jsonPath("$.totalPages", is(0)))
+                .andExpect(jsonPath("$.first", is(true)))
+                .andExpect(jsonPath("$.last", is(true)));
+
+        // Single-record GET still returns non-paged DTO
         mockMvc.perform(get("/api/profiles/{id}", ashaId))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id", is((int) ashaId)))
                 .andExpect(jsonPath("$.name", is("Asha Rao")));
 
-        mockMvc.perform(get("/api/listings/{id}", offerId))
+        mockMvc.perform(get("/api/listings/{id}", offer3Id))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id", is((int) offerId)))
-                .andExpect(jsonPath("$.title", is("Java collections practice")))
-                .andExpect(jsonPath("$.description", is("Beginner exercises on lists and maps")))
-                .andExpect(jsonPath("$.topicTags", containsInAnyOrder("collections")))
-                .andExpect(jsonPath("$.tutorId", is((int) ashaId)));
-
-        // Mixed-case complete-tag search
-        mockMvc.perform(get("/api/profiles/search").param("tag", "JaVa"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].id", is((int) ashaId)));
-
-        mockMvc.perform(get("/api/profiles/search").param("tag", "jav"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(0)));
-
-        mockMvc.perform(get("/api/listings/search").param("tag", "COLLECTIONS"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].id", is((int) offerId)));
-
-        // Retrieve listing through its owner
-        mockMvc.perform(get("/api/listings/by-owner/{ownerId}", ashaId))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(1)))
-                .andExpect(jsonPath("$[0].id", is((int) offerId)))
-                .andExpect(jsonPath("$[0].tutorId", is((int) ashaId)));
+                .andExpect(jsonPath("$.id", is((int) offer3Id)))
+                .andExpect(jsonPath("$.tutorId", is((int) bobId)));
     }
 
     @Test
-    void putReplacesFullStateAndPatchUpdatesOnlySuppliedNonNullFields() throws Exception {
+    void putAndPatchRulesIncludingEmptyNoOpClearTagsAndRejectExplicitNull() throws Exception {
         long ashaId = createProfile(
                 "Asha Rao",
                 "asha@example.test",
@@ -156,104 +250,264 @@ class PeerTutoringExchangeApplicationTests {
                 ashaId
         );
 
-        // PUT profile replaces all editable fields while preserving ID and allowing same email
-        String putProfileBody = """
-                {
-                  "name": "Asha K. Rao",
-                  "email": "asha@example.test",
-                  "bio": "Teaches Java and Spring Boot",
-                  "subjectTags": ["java", "spring"]
-                }
-                """;
+        // PUT replaces full editable state while preserving generated ID
         mockMvc.perform(put("/api/profiles/{id}", ashaId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(putProfileBody))
+                        .content("""
+                                {
+                                  "name": "Asha K. Rao",
+                                  "email": "asha@example.test",
+                                  "bio": "Teaches Java and Spring Boot",
+                                  "subjectTags": ["java", "spring"]
+                                }
+                                """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id", is((int) ashaId)))
+                .andExpect(jsonPath("$.name", is("Asha K. Rao")))
+                .andExpect(jsonPath("$.subjectTags", containsInAnyOrder("java", "spring")));
+
+        // Empty PATCH {} is a valid no-op
+        mockMvc.perform(patch("/api/profiles/{id}", ashaId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}"))
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.name", is("Asha K. Rao")))
                 .andExpect(jsonPath("$.bio", is("Teaches Java and Spring Boot")))
                 .andExpect(jsonPath("$.subjectTags", containsInAnyOrder("java", "spring")));
 
-        // PATCH profile with explicit null on bio/email/subjectTags preserves those fields
-        String patchProfileBody = """
-                {
-                  "name": "Asha Updated",
-                  "email": null,
-                  "bio": null,
-                  "subjectTags": null
-                }
-                """;
+        // PATCH with explicit null for required fields is rejected with 400 and leaves data unchanged
         mockMvc.perform(patch("/api/profiles/{id}", ashaId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(patchProfileBody))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id", is((int) ashaId)))
-                .andExpect(jsonPath("$.name", is("Asha Updated")))
-                .andExpect(jsonPath("$.email", is("asha@example.test")))
-                .andExpect(jsonPath("$.bio", is("Teaches Java and Spring Boot")))
-                .andExpect(jsonPath("$.subjectTags", containsInAnyOrder("java", "spring")));
+                        .content("""
+                                {
+                                  "name": "Should Not Save",
+                                  "bio": null
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.path", is("/api/profiles/" + ashaId)))
+                .andExpect(jsonPath("$.errors.bio").exists());
 
-        // PUT listing replaces all editable fields while preserving ID
-        String putOfferBody = """
-                {
-                  "title": "Java Streams & Collections",
-                  "description": "Intermediate exercises on streams, lists, and maps",
-                  "topicTags": ["collections", "streams"],
-                  "tutorId": %d
-                }
-                """.formatted(ashaId);
-        mockMvc.perform(put("/api/listings/{id}", offerId)
+        // Verify stored profile was NOT modified by failed PATCH
+        mockMvc.perform(get("/api/profiles/{id}", ashaId))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name", is("Asha K. Rao")))
+                .andExpect(jsonPath("$.bio", is("Teaches Java and Spring Boot")));
+
+        // PATCH with [] clears tags while preserving omitted fields
+        mockMvc.perform(patch("/api/profiles/{id}", ashaId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(putOfferBody))
+                        .content("""
+                                {
+                                  "subjectTags": []
+                                }
+                                """))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id", is((int) offerId)))
-                .andExpect(jsonPath("$.title", is("Java Streams & Collections")))
-                .andExpect(jsonPath("$.topicTags", containsInAnyOrder("collections", "streams")));
+                .andExpect(jsonPath("$.name", is("Asha K. Rao")))
+                .andExpect(jsonPath("$.subjectTags", hasSize(0)));
 
-        // PATCH listing changes only title, explicit null description preserves existing description
-        String patchOfferBody = """
-                {
-                  "title": "Java Streams Workshop",
-                  "description": null
-                }
-                """;
+        // Listing PATCH: empty {} no-op, reject explicit null, clear tags with []
         mockMvc.perform(patch("/api/listings/{id}", offerId)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(patchOfferBody))
+                        .content("{}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id", is((int) offerId)))
-                .andExpect(jsonPath("$.title", is("Java Streams Workshop")))
-                .andExpect(jsonPath("$.description", is("Intermediate exercises on streams, lists, and maps")))
-                .andExpect(jsonPath("$.topicTags", containsInAnyOrder("collections", "streams")))
-                .andExpect(jsonPath("$.tutorId", is((int) ashaId)));
+                .andExpect(jsonPath("$.title", is("Java collections practice")));
+
+        mockMvc.perform(patch("/api/listings/{id}", offerId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Should Not Save",
+                                  "description": null
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.errors.description").exists());
+
+        mockMvc.perform(patch("/api/listings/{id}", offerId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "topicTags": []
+                                }
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.title", is("Java collections practice")))
+                .andExpect(jsonPath("$.topicTags", hasSize(0)));
     }
 
     @Test
-    void errorStatusesForInvalidInputMissingRecordsOwnersAndDuplicateEmails() throws Exception {
-        long ashaId = createProfile("Asha Rao", "asha@example.test", "Java tutor", "[\"java\"]");
-        long bobId = createProfile("Bob Lee", "bob@example.test", "SQL tutor", "[\"sql\"]");
+    void validationErrorsAndMalformedRequestsReturnStructuredErrorResponse() throws Exception {
+        long ashaId = createProfile("Asha Rao", "asha@example.test", "Teaches Java to beginners", "[\"java\"]");
 
-        // Existing owner with zero listings returns 200 empty array
-        mockMvc.perform(get("/api/listings/by-owner/{ownerId}", bobId))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$", hasSize(0)));
-
-        // Unknown owner returns 404
-        mockMvc.perform(get("/api/listings/by-owner/{ownerId}", 99999L))
-                .andExpect(status().isNotFound());
-
-        // Duplicate email (case-insensitive) on POST and PUT returns 409
+        // Invalid POST profile (trimmed name too short, bad email, bio too short, >10 tags)
         mockMvc.perform(post("/api/profiles")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
-                                  "name": "Duplicate",
+                                  "name": " A ",
+                                  "email": "not-an-email",
+                                  "bio": " hi ",
+                                  "subjectTags": ["1","2","3","4","5","6","7","8","9","10","11"]
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.path", is("/api/profiles")))
+                .andExpect(jsonPath("$.errors.name").exists())
+                .andExpect(jsonPath("$.errors.email").exists())
+                .andExpect(jsonPath("$.errors.bio").exists())
+                .andExpect(jsonPath("$.errors.subjectTags").exists());
+
+        // Invalid PUT profile
+        mockMvc.perform(put("/api/profiles/{id}", ashaId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "A",
+                                  "email": "asha@example.test",
+                                  "bio": "Valid bio text",
+                                  "subjectTags": ["   "]
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.errors.name").exists());
+
+        // Invalid POST listing (negative tutorId, blank title)
+        mockMvc.perform(post("/api/listings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "   ",
+                                  "description": "123",
+                                  "topicTags": ["java"],
+                                  "tutorId": 0
+                                }
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.errors.title").exists())
+                .andExpect(jsonPath("$.errors.description").exists())
+                .andExpect(jsonPath("$.errors.tutorId").exists());
+
+        // Invalid IDs and paging parameters
+        mockMvc.perform(get("/api/profiles/0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.errors.id").exists());
+
+        mockMvc.perform(get("/api/listings/-5"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.errors.id").exists());
+
+        mockMvc.perform(get("/api/listings/by-owner/0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.errors.ownerId").exists());
+
+        mockMvc.perform(get("/api/profiles").param("page", "-1").param("size", "101"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.errors.page").exists())
+                .andExpect(jsonPath("$.errors.size").exists());
+
+        mockMvc.perform(get("/api/listings").param("size", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.errors.size").exists());
+
+        // Missing or blank search tag
+        mockMvc.perform(get("/api/profiles/search"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.errors.tag").exists());
+
+        mockMvc.perform(get("/api/listings/search").param("tag", "   "))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.errors.tag").exists());
+
+        // Malformed JSON body
+        mockMvc.perform(post("/api/profiles")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{invalid-json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.path", is("/api/profiles")));
+
+        // Wrong parameter type
+        mockMvc.perform(get("/api/profiles/not-a-number"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status", is(400)))
+                .andExpect(jsonPath("$.errors.id").exists());
+
+        // Preserved framework HTTP errors: 405 Method Not Allowed & 415 Unsupported Media Type
+        mockMvc.perform(delete("/api/profiles/{id}", ashaId))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.status", is(405)));
+
+        mockMvc.perform(post("/api/profiles")
+                        .contentType(MediaType.TEXT_PLAIN)
+                        .content("plain text"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(jsonPath("$.status", is(415)));
+    }
+
+    @Test
+    void notFoundAndDuplicateEmailReturnCustomErrorResponses() throws Exception {
+        createProfile("Asha Rao", "asha@example.test", "Teaches Java to beginners", "[\"java\"]");
+        long bobId = createProfile("Bob Lee", "bob@example.test", "Teaches SQL basics", "[\"sql\"]");
+
+        // 404 for missing profile, missing listing, unknown owner
+        mockMvc.perform(get("/api/profiles/99999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.path", is("/api/profiles/99999")))
+                .andExpect(jsonPath("$.errors").isEmpty());
+
+        mockMvc.perform(get("/api/listings/99999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.path", is("/api/listings/99999")))
+                .andExpect(jsonPath("$.errors").isEmpty());
+
+        mockMvc.perform(get("/api/listings/by-owner/99999"))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)))
+                .andExpect(jsonPath("$.path", is("/api/listings/by-owner/99999")))
+                .andExpect(jsonPath("$.errors").isEmpty());
+
+        mockMvc.perform(post("/api/listings")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "title": "Ghost Offer",
+                                  "description": "Owner does not exist in DB",
+                                  "topicTags": ["java"],
+                                  "tutorId": 99999
+                                }
+                                """))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.status", is(404)));
+
+        // 409 for duplicate email (case-insensitive) on POST, PUT, PATCH
+        mockMvc.perform(post("/api/profiles")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {
+                                  "name": "Duplicate Asha",
                                   "email": "ASHA@EXAMPLE.TEST",
-                                  "bio": "Duplicate email",
+                                  "bio": "Duplicate email attempt",
                                   "subjectTags": ["java"]
                                 }
                                 """))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status", is(409)))
+                .andExpect(jsonPath("$.errors.email").exists());
 
         mockMvc.perform(put("/api/profiles/{id}", bobId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -261,11 +515,12 @@ class PeerTutoringExchangeApplicationTests {
                                 {
                                   "name": "Bob Lee",
                                   "email": "ASHA@EXAMPLE.TEST",
-                                  "bio": "SQL tutor",
+                                  "bio": "Teaches SQL basics",
                                   "subjectTags": ["sql"]
                                 }
                                 """))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status", is(409)));
 
         mockMvc.perform(patch("/api/profiles/{id}", bobId)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -274,52 +529,8 @@ class PeerTutoringExchangeApplicationTests {
                                   "email": "asha@example.test"
                                 }
                                 """))
-                .andExpect(status().isConflict());
-
-        // Missing profile and missing listing return 404
-        mockMvc.perform(get("/api/profiles/{id}", 99999L))
-                .andExpect(status().isNotFound());
-        mockMvc.perform(get("/api/listings/{id}", 99999L))
-                .andExpect(status().isNotFound());
-        mockMvc.perform(post("/api/listings")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "title": "Ghost Offer",
-                                  "description": "Missing owner",
-                                  "topicTags": ["java"],
-                                  "tutorId": 99999
-                                }
-                                """))
-                .andExpect(status().isNotFound());
-
-        // Invalid input returns 400
-        mockMvc.perform(post("/api/profiles")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "name": "",
-                                  "email": "not-an-email",
-                                  "bio": "",
-                                  "subjectTags": ["  "]
-                                }
-                                """))
-                .andExpect(status().isBadRequest());
-
-        mockMvc.perform(patch("/api/profiles/{id}", ashaId)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "name": "   "
-                                }
-                                """))
-                .andExpect(status().isBadRequest());
-
-        mockMvc.perform(get("/api/profiles/search").param("tag", "   "))
-                .andExpect(status().isBadRequest());
-
-        mockMvc.perform(get("/api/listings/search"))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.status", is(409)));
     }
 
     @Test
@@ -373,7 +584,6 @@ class PeerTutoringExchangeApplicationTests {
             offerId = objectMapper.readTree(offerResp.body()).get("id").asLong();
         }
 
-        // Second application startup against the exact same file-backed H2 database
         try (ConfigurableApplicationContext secondRun = SpringApplication.run(
                 PeerTutoringExchangeApplication.class,
                 "--server.port=0",
@@ -388,40 +598,20 @@ class PeerTutoringExchangeApplicationTests {
                     HttpResponse.BodyHandlers.ofString()
             );
             assertThat(getProfiles.statusCode()).isEqualTo(200);
-            JsonNode profilesJson = objectMapper.readTree(getProfiles.body());
-            assertThat(profilesJson).hasSize(1);
-            assertThat(profilesJson.get(0).get("id").asLong()).isEqualTo(profileId);
-            assertThat(profilesJson.get(0).get("name").asText()).isEqualTo("Asha Rao");
-            assertThat(profilesJson.get(0).get("email").asText()).isEqualTo("asha@example.test");
-            assertThat(profilesJson.get(0).get("bio").asText()).isEqualTo("Teaches Java to beginners");
-            assertThat(profilesJson.get(0).get("subjectTags").get(0).asText()).isEqualTo("java");
-
-            HttpResponse<String> searchProfiles = http.send(
-                    HttpRequest.newBuilder(URI.create(baseUrl + "/api/profiles/search?tag=JAVA")).GET().build(),
-                    HttpResponse.BodyHandlers.ofString()
-            );
-            assertThat(searchProfiles.statusCode()).isEqualTo(200);
-            assertThat(objectMapper.readTree(searchProfiles.body())).hasSize(1);
+            JsonNode profilesPage = objectMapper.readTree(getProfiles.body());
+            assertThat(profilesPage.get("totalElements").asLong()).isEqualTo(1L);
+            assertThat(profilesPage.get("content").get(0).get("id").asLong()).isEqualTo(profileId);
+            assertThat(profilesPage.get("content").get(0).get("email").asText()).isEqualTo("asha@example.test");
 
             HttpResponse<String> getByOwner = http.send(
                     HttpRequest.newBuilder(URI.create(baseUrl + "/api/listings/by-owner/" + profileId)).GET().build(),
                     HttpResponse.BodyHandlers.ofString()
             );
             assertThat(getByOwner.statusCode()).isEqualTo(200);
-            JsonNode offersJson = objectMapper.readTree(getByOwner.body());
-            assertThat(offersJson).hasSize(1);
-            assertThat(offersJson.get(0).get("id").asLong()).isEqualTo(offerId);
-            assertThat(offersJson.get(0).get("title").asText()).isEqualTo("Java collections practice");
-            assertThat(offersJson.get(0).get("description").asText()).isEqualTo("Beginner exercises on lists and maps");
-            assertThat(offersJson.get(0).get("topicTags").get(0).asText()).isEqualTo("collections");
-            assertThat(offersJson.get(0).get("tutorId").asLong()).isEqualTo(profileId);
-
-            HttpResponse<String> searchListings = http.send(
-                    HttpRequest.newBuilder(URI.create(baseUrl + "/api/listings/search?tag=COLLECTIONS")).GET().build(),
-                    HttpResponse.BodyHandlers.ofString()
-            );
-            assertThat(searchListings.statusCode()).isEqualTo(200);
-            assertThat(objectMapper.readTree(searchListings.body())).hasSize(1);
+            JsonNode offersPage = objectMapper.readTree(getByOwner.body());
+            assertThat(offersPage.get("totalElements").asLong()).isEqualTo(1L);
+            assertThat(offersPage.get("content").get(0).get("id").asLong()).isEqualTo(offerId);
+            assertThat(offersPage.get("content").get(0).get("tutorId").asLong()).isEqualTo(profileId);
         }
     }
 

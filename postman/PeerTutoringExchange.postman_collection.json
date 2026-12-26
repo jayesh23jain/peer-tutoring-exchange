@@ -1,8 +1,8 @@
 {
   "info": {
     "_postman_id": "a7f9c8d2-4c3e-4b7f-8a11-1d2e3f4a5b6c",
-    "name": "Peer Tutoring Exchange (Lab 02)",
-    "description": "Postman collection covering TutorProfile and TutoringOffer endpoints, sample walkthrough, updates, tag searches, owner lookups, and error cases.",
+    "name": "Peer Tutoring Exchange (Lab 03)",
+    "description": "Postman collection covering TutorProfile and TutoringOffer endpoints, Lab 03 validation rules, pagination across all 5 collection routes, PATCH rules (empty no-op, clear tags, reject explicit null), and centralized ErrorResponse handling.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -62,13 +62,32 @@
           }
         },
         {
-          "name": "List All Profiles",
+          "name": "List Profiles (Paginated)",
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/api/profiles",
+              "raw": "{{baseUrl}}/api/profiles?page=0&size=10",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "profiles"]
+              "path": ["api", "profiles"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "List Profiles (Out-of-Range Page)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/profiles?page=99&size=10",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "profiles"],
+              "query": [
+                { "key": "page", "value": "99" },
+                { "key": "size", "value": "10" }
+              ]
             }
           }
         },
@@ -84,18 +103,17 @@
           }
         },
         {
-          "name": "Search Profiles by Tag (Mixed Case)",
+          "name": "Search Profiles by Tag (Paginated, Mixed Case)",
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/api/profiles/search?tag=JAVA",
+              "raw": "{{baseUrl}}/api/profiles/search?tag=Java&page=0&size=10",
               "host": ["{{baseUrl}}"],
               "path": ["api", "profiles", "search"],
               "query": [
-                {
-                  "key": "tag",
-                  "value": "JAVA"
-                }
+                { "key": "tag", "value": "Java" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
               ]
             }
           }
@@ -105,14 +123,13 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/api/profiles/search?tag=rust",
+              "raw": "{{baseUrl}}/api/profiles/search?tag=rust&page=0&size=10",
               "host": ["{{baseUrl}}"],
               "path": ["api", "profiles", "search"],
               "query": [
-                {
-                  "key": "tag",
-                  "value": "rust"
-                }
+                { "key": "tag", "value": "rust" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
               ]
             }
           }
@@ -139,7 +156,7 @@
           }
         },
         {
-          "name": "Patch Profile (PATCH with explicit null)",
+          "name": "Patch Profile (Empty No-Op)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -150,7 +167,49 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Asha Rao\",\n  \"bio\": null\n}"
+              "raw": "{}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/profiles/{{profileId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "profiles", "{{profileId}}"]
+            }
+          }
+        },
+        {
+          "name": "Patch Profile (Clear Tags with [])",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"subjectTags\": []\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/profiles/{{profileId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "profiles", "{{profileId}}"]
+            }
+          }
+        },
+        {
+          "name": "Error: Patch Profile with Explicit Null (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Should Not Save\",\n  \"bio\": null\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/profiles/{{profileId}}",
@@ -171,7 +230,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"Another Asha\",\n  \"email\": \"ASHA@EXAMPLE.TEST\",\n  \"bio\": \"Conflict test\",\n  \"subjectTags\": [\"java\"]\n}"
+              "raw": "{\n  \"name\": \"Another Asha\",\n  \"email\": \"ASHA@EXAMPLE.TEST\",\n  \"bio\": \"Duplicate email conflict test\",\n  \"subjectTags\": [\"java\"]\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/profiles",
@@ -192,12 +251,38 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"name\": \"\",\n  \"email\": \"invalid-email\",\n  \"bio\": \"\",\n  \"subjectTags\": [\"\"]\n}"
+              "raw": "{\n  \"name\": \"A\",\n  \"email\": \"invalid-email\",\n  \"bio\": \"hi\",\n  \"subjectTags\": [\"\"]\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/profiles",
               "host": ["{{baseUrl}}"],
               "path": ["api", "profiles"]
+            }
+          }
+        },
+        {
+          "name": "Error: Invalid Profile ID (400)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/profiles/0",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "profiles", "0"]
+            }
+          }
+        },
+        {
+          "name": "Error: Invalid Paging Parameters (400)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/profiles?page=-1&size=101",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "profiles"],
+              "query": [
+                { "key": "page", "value": "-1" },
+                { "key": "size", "value": "101" }
+              ]
             }
           }
         },
@@ -209,6 +294,27 @@
               "raw": "{{baseUrl}}/api/profiles/99999",
               "host": ["{{baseUrl}}"],
               "path": ["api", "profiles", "99999"]
+            }
+          }
+        },
+        {
+          "name": "Error: Malformed JSON Body (400)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{not-valid-json"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/profiles",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "profiles"]
             }
           }
         }
@@ -246,7 +352,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Java collections practice\",\n  \"description\": \"Beginner exercises on lists and maps\",\n  \"topicTags\": [\"collections\"],\n  \"tutorId\": {{profileId}}\n}"
+              "raw": "{\n  \"title\": \"Java collections practice\",\n  \"description\": \"Beginner exercises on lists and maps\",\n  \"topicTags\": [\"collections\", \"java\"],\n  \"tutorId\": {{profileId}}\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/listings",
@@ -256,13 +362,17 @@
           }
         },
         {
-          "name": "List All Listings",
+          "name": "List Listings (Paginated)",
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/api/listings",
+              "raw": "{{baseUrl}}/api/listings?page=0&size=10",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "listings"]
+              "path": ["api", "listings"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
+              ]
             }
           }
         },
@@ -278,30 +388,33 @@
           }
         },
         {
-          "name": "Search Listings by Tag (Mixed Case)",
+          "name": "Search Listings by Tag (Paginated, Mixed Case)",
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/api/listings/search?tag=COLLECTIONS",
+              "raw": "{{baseUrl}}/api/listings/search?tag=JAVA&page=0&size=10",
               "host": ["{{baseUrl}}"],
               "path": ["api", "listings", "search"],
               "query": [
-                {
-                  "key": "tag",
-                  "value": "COLLECTIONS"
-                }
+                { "key": "tag", "value": "JAVA" },
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
               ]
             }
           }
         },
         {
-          "name": "Get Listings by Existing Owner",
+          "name": "Get Listings by Existing Owner (Paginated)",
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/api/listings/by-owner/{{profileId}}",
+              "raw": "{{baseUrl}}/api/listings/by-owner/{{profileId}}?page=0&size=10",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "listings", "by-owner", "{{profileId}}"]
+              "path": ["api", "listings", "by-owner", "{{profileId}}"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
+              ]
             }
           }
         },
@@ -327,7 +440,7 @@
           }
         },
         {
-          "name": "Patch Listing (PATCH with explicit null)",
+          "name": "Patch Listing (Partial Update)",
           "request": {
             "method": "PATCH",
             "header": [
@@ -338,7 +451,28 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Java Collections Workshop\",\n  \"description\": null\n}"
+              "raw": "{\n  \"title\": \"Java Collections Workshop\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/listings/{{listingId}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "listings", "{{listingId}}"]
+            }
+          }
+        },
+        {
+          "name": "Error: Patch Listing with Explicit Null (400)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"description\": null\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/listings/{{listingId}}",
@@ -359,7 +493,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"title\": \"Ghost Offer\",\n  \"description\": \"Owner does not exist\",\n  \"topicTags\": [\"java\"],\n  \"tutorId\": 99999\n}"
+              "raw": "{\n  \"title\": \"Ghost Offer\",\n  \"description\": \"Owner does not exist in database\",\n  \"topicTags\": [\"java\"],\n  \"tutorId\": 99999\n}"
             },
             "url": {
               "raw": "{{baseUrl}}/api/listings",
@@ -373,9 +507,24 @@
           "request": {
             "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/api/listings/by-owner/99999",
+              "raw": "{{baseUrl}}/api/listings/by-owner/99999?page=0&size=10",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "listings", "by-owner", "99999"]
+              "path": ["api", "listings", "by-owner", "99999"],
+              "query": [
+                { "key": "page", "value": "0" },
+                { "key": "size", "value": "10" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Error: Invalid Owner ID (400)",
+          "request": {
+            "method": "GET",
+            "url": {
+              "raw": "{{baseUrl}}/api/listings/by-owner/0",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "listings", "by-owner", "0"]
             }
           }
         },
@@ -391,23 +540,13 @@
           }
         },
         {
-          "name": "Error: Invalid Listing Input (400)",
+          "name": "Error: Missing Search Tag (400)",
           "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"title\": \"\",\n  \"description\": \"\",\n  \"topicTags\": [],\n  \"tutorId\": null\n}"
-            },
+            "method": "GET",
             "url": {
-              "raw": "{{baseUrl}}/api/listings",
+              "raw": "{{baseUrl}}/api/listings/search",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "listings"]
+              "path": ["api", "listings", "search"]
             }
           }
         }
